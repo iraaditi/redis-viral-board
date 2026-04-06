@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>The Viral Board</title>
+    <style>
+        body { font-family: system-ui, sans-serif; background: #f4f4f5; padding: 20px; display: flex; gap: 20px; max-width: 1000px; margin: 0 auto; }
+        .column { background: white; padding: 20px; border-radius: 8px; box-shadow: 0 4px 6px rgba(0,0,0,0.1); width: 50%; }
+        h2 { border-bottom: 2px solid #ef4444; padding-bottom: 10px; margin-top: 0; }
+        .card { border: 1px solid #e5e7eb; padding: 15px; margin-bottom: 15px; border-radius: 6px; }
+        .card h3 { margin: 0 0 10px 0; color: #111827; }
+        button { background: #ef4444; color: white; border: none; padding: 8px 12px; border-radius: 4px; cursor: pointer; font-weight: bold; }
+        button:hover { background: #dc2626; }
+        .trending-item { display: flex; justify-content: space-between; padding: 10px; border-bottom: 1px solid #e5e7eb; font-size: 1.1em; }
+        .score { font-weight: bold; color: #ef4444; }
+        #status { font-size: 0.9em; color: #6b7280; font-style: italic; margin-bottom: 15px; }
+    </style>
+</head>
+<body>
+
+    <div class="column">
+        <h2>📰 Latest Articles Feed</h2>
+        <div id="status">Fetching feed...</div>
+        <div id="feed-container"></div>
+    </div>
+
+    <div class="column">
+        <h2>🔥 Live Trending Board</h2>
+        <p style="font-size: 0.9em; color: #6b7280;">Used Redis Sorted Sets to update instantly.</p>
+        <div id="trending-container"></div>
+    </div>
+
+    <script>
+        async function loadFeed() {
+            const startTime = Date.now();
+            const response = await fetch('/api/feed');
+            const articles = await response.json();
+            const timeTaken = Date.now() - startTime;
+            
+            document.getElementById('status').innerText = 
+                `Feed loaded in ${timeTaken}ms. ` + 
+                (timeTaken < 100 ? " Served from Redis Cache!" : " Served from slow Database.");
+
+            const container = document.getElementById('feed-container');
+            container.innerHTML = articles.map(article => `
+                <div class="card">
+                    <h3>${article.title}</h3>
+                    <p>${article.content}</p>
+                    <button onclick="viewArticle('${article.id}', '${article.title}')">Read Article</button>
+                </div>
+            `).join('');
+        }
+
+        async function viewArticle(id, title) {
+            await fetch(`/api/view/${id}`, { method: 'POST' });
+            alert(`You read: "${title}". Redis updated!`);
+            loadTrending();
+        }
+
+        async function loadTrending() {
+            const response = await fetch('/api/trending');
+            const data = await response.json();
+            
+            const container = document.getElementById('trending-container');
+            if (!data.trending || data.trending.length === 0) {
+                container.innerHTML = "<p>No trending data yet. Click an article!</p>";
+                return;
+            }
+
+            container.innerHTML = data.trending.map((item, index) => `
+                <div class="trending-item">
+                    <span><strong>#${index + 1}</strong> Article ${item.value.replace('article_', '')}</span>
+                    <span class="score">${item.score} views</span>
+                </div>
+            `).join('');
+        }
+
+        loadFeed();
+        loadTrending();
+    </script>
+</body>
+</html>
